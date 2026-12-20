@@ -4,6 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "iphone": "node scripts/iphone.mjs",
+    "test:iphone": "node tests/iphone.mjs",
     "dev": "vite --host 127.0.0.1",
     "build": "tsc --noEmit && vite build",
     "tauri": "tauri",
@@ -30,6 +32,7 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^5.2.0",
+    "esbuild": "^0.28.2",
     "playwright": "^1.66.1",
     "prettier": "^3.10.3",
     "typescript": "^5.9.3",
