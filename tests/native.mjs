@@ -42,12 +42,31 @@ try {
   page.setDefaultTimeout(10000);
   page.on("pageerror", (e) => console.error(e.message));
   await page.getByText("Engine online", { exact: true }).waitFor();
+  if (process.env.PIXEL_TEST_GATE === "1") {
+    await page.locator("header.top .device .greenDot").waitFor();
+  }
   await page.getByText("Data sources", { exact: true }).first().click();
   await page.getByText("system.cpu", { exact: true }).waitFor();
   await page.getByTitle("Close", { exact: true }).click();
   await page.getByRole("button", { name: "Times Gate" }).click();
   await page.getByRole("button", { name: "Discover" }).click();
   await page.getByRole("status").filter({ hasText: "found" }).waitFor();
+  await page.getByTitle("Close", { exact: true }).click();
+  await page.getByRole("button", { name: "Research", exact: true }).click();
+  assert.equal(await page.locator(".lcd canvas").count(), 5);
+  await page.getByRole("button", { name: "Feed settings" }).click();
+  await page.getByLabel("arXiv category").waitFor();
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  if (process.env.PIXEL_TEST_FEEDS === "1") {
+    await page.locator(".articleRow").first().waitFor();
+    await page.getByTitle("View Google Scholar").click();
+    await page.locator(".metrics").waitFor();
+    await page
+      .getByRole("button", { name: "Hot papers", exact: true })
+      .first()
+      .click();
+    await page.screenshot({ path: ".local/native-research.png" });
+  }
   console.log(
     "Native UI, Python bridge, system connector and discovery passed.",
   );

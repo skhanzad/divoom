@@ -10,8 +10,12 @@ altgraph==0.17.5
     # via pyinstaller
 attrs==26.1.0
     # via aiohttp
+beautifulsoup4==4.15.0
+    # via -r requirements.in
 colorama==0.4.6
     # via pytest
+defusedxml==0.7.1
+    # via -r requirements.in
 frozenlist==1.8.0
     # via
     #   aiohttp
@@ -72,8 +76,12 @@ ruff==0.17.8
     # via -r requirements.in
 setuptools==84.2.1
     # via pyinstaller
+soupsieve==4.1.6
+    # via beautifulsoup4
 typing-extensions==4.16.0
-    # via winrt-runtime
+    # via
+    #   beautifulsoup4
+    #   winrt-runtime
 tzdata==2026.6
     # via
     #   -r requirements.in

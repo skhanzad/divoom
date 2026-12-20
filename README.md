@@ -4,13 +4,37 @@ Pixel Studio is a Windows x64 editor for a Divoom Times Gate. A Tauri 2 window r
 
 ## Install and pair
 
-1. Run **Pixel Studio_1.0.0_x64-setup.exe** and launch Pixel Studio. This local build is unsigned. The installer is per user and bundles Python. WebView2 is required. The installer may download the runtime if Windows lacks it.
+1. Run **Pixel-Studio-Setup.exe** (version 1.1.1) and launch Pixel Studio. This local build is unsigned. The installer is per user and bundles Python. WebView2 is required. The installer may download the runtime if Windows lacks it.
 2. Connect the Times Gate to Wi-Fi in the Divoom app. Use a trusted network where this PC can reach the device. Find **LocalToken** in the device settings and enable local API access if offered.
 3. In **Times Gate**, select the discovered device or enter its LAN IPv4 address. Select **Auto-detect** for manual setup, or choose hardware 400 or 402. Enter the numeric token locally and choose **Test & connect**. A successful connection saves the IP and revision and associates the token with that IP in Windows Credential Manager.
 4. Choose **Test all five → Run diagnostic**. This replaces all five displays with numbered cards. Verify 1 through 5 from left to right. The app reports HTTP acknowledgments. Only visual inspection confirms the physical result.
 5. Choose which displays to drive and set the output rate. **Send once** forces an update of those screens, including after diagnostics. **Go live** follows the editor. Press Space for animation. Stopping output leaves the last images on the device. To restore a manufacturer face, choose it in the Divoom app.
 
 The first launch can use Divoom's [same-network service](https://app.divoom-gz.com/Device/ReturnSameLANDevice). Disable startup discovery in **Data sources** for local-only operation. Manual pairing and transfers use direct LAN HTTP. The device protocol transmits LocalToken without TLS. Never use an untrusted network. The saved device reconnects with increasing delays of up to 60 seconds. Live sending starts only on request each launch. If the IP changes, confirm the new address and pair again. **Disconnect** clears the startup target. **Forget** also deletes the current IP's credential.
+
+## Research desk
+
+Click **Research** and then **Go live**. Switching back to **Studio** stops output and keeps your art project intact. The Times Gate displays images over Wi-Fi. Its supported LAN commands don't install a feed reader on the device. Keep Pixel Studio running on an awake Windows PC with access to the Times Gate and the internet. You can minimize the window. The device cannot fetch new research through Pixel Studio while the host is offline.
+
+**Automatic updates at sign-in**. In the portable release, **Start Research Desk.lnk** opens Pixel Studio with `--research-live`, reconnects to the saved device and starts live output on all five screens. To run it at each Windows sign-in, press Windows+R, enter `shell:startup`, and copy that shortcut into the folder. Leave the portable folder in place. For an installed copy, create a shortcut to the installed `pixel-studio.exe` and append ` --research-live` after the quoted path in Target. Use only one copy. Remove the startup shortcut to disable automatic launch. Normal launches require **Go live**.
+
+Use **Feed settings** to enable network updates, choose a category and enter a public Scholar URL or author ID. On this PC your profile can be configured separately from the build. No Google login, cookies or API key are required. Comma-separated topics and authors prioritize matching entries in the lists and on the device. Matching is local and case-insensitive.
+
+| LCD | Data and selection | Normal refresh |
+| --- | --- | --- |
+| 01 | [Google Scholar](https://scholar.google.com/intl/us/scholar/citations.html) public profile. Total citations, annual bars, latest year, h-index and i10-index. Click the screen for the graph and change since the previous check. | 6 hours |
+| 02 | [Hugging Face Daily Papers](https://huggingface.co/blog/daily-papers). Up to 80 recent arXiv submissions ranked by community upvotes, with publication date as the tiebreaker. | 30 minutes |
+| 03 | First 50 papers in the selected [arXiv recent listing](https://arxiv.org/list/cs.AI/recent). Dates reflect announcements. | 1 hour |
+| 04 | Latest stories by publication date from [OpenAI](https://openai.com/news/rss.xml), [Google DeepMind](https://deepmind.google/blog/rss.xml), [MIT News AI](https://news.mit.edu/rss/topic/artificial-intelligence2) and the [Hugging Face blog](https://huggingface.co/blog/feed.xml). | 30 minutes |
+| 05 | [Trending models](https://huggingface.co/models?sort=trending) ordered by Hugging Face trending score. DL shows the Hub's download count. | 30 minutes |
+
+**On feed change** is the live default. Tiny animations play only in the desktop preview. The hardware holds each card until the displayed information changes, you change the selection, or the app needs to restore the screens after reconnecting. Only changed screens receive new images during normal operation. Firmware may show a loading icon briefly for each actual transfer. Use **Next page** for longer titles and **Next items** to advance the feeds. Optional live rotation every 1, 5 or 15 minutes per page can bring back a brief loading icon at those intervals. The faster per-item rotation is for offline preview only. Feed checks run independently in every mode.
+
+Click any screen to read its current item. Pin an entry to hold it while other displays advance. Pause freezes animation and rotation. Use the bookmark icon for a local reading list of up to 500 items. **BibTeX** copies a draft citation from feed metadata. Check author lists and paper versions against the original before publication.
+
+Feed settings and last successful results are kept in `%LOCALAPPDATA%\Pixel Studio\research.json` and `research-cache.json`. Pausing fetches leaves cached entries available. Unavailable or outdated sources are marked cached. The refresh button respects per-source cooldowns. Source page layout changes, private profiles, rate limiting or network outages may prevent updates. Pins, bookmarks, rotation preferences and topic priorities stay in local WebView storage. No profile data is embedded in installers.
+
+Research values are also available as editor rules. Try `scholar.citations`, `scholar.h`, `scholar.i10`, `scholar.change`, `papers.votes`, `arxiv.title`, `news.title` or `models.downloads`. These fields use the first item in each feed's original ranking. Screen rotation and personal priority terms are local to the research view.
 
 ## Create a scene
 
@@ -83,6 +107,8 @@ npm.cmd run test:editor
 npm.cmd run package
 npm.cmd run test:native
 ```
+
+After loading feeds, `node tests/research.mjs` exercises the desk using the local cache without sending images to hardware. Set `PIXEL_TEST_FEEDS=1` to also test populated Scholar and paper views during the native smoke test.
 
 The editor test uses installed Chrome through Playwright. Close other Pixel Studio instances before the native smoke test. That test launches an isolated WebView profile and checks the bundled engine and discovery. For optional online tests run `.venv\Scripts\python.exe tests/integrations.py` with port 47831 free. It queries public weather and repository data and runs a temporary two-frame animation if Blender is installed. Automated tests do not send images to a real Times Gate.
 

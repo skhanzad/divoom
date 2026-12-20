@@ -3,6 +3,7 @@
 import asyncio
 import json
 import os
+import secrets
 import sys
 from pathlib import Path
 
@@ -10,6 +11,7 @@ import aiohttp
 import vault
 from device import Gate, GateError, decode, diagnostic, discover
 from events import Events
+from research import Research, open_source
 from sources import Sources, validate
 
 
@@ -20,6 +22,7 @@ class Studio:
         self.gate = Gate(session)
         self.sources = Sources(session)
         self.events = Events(self.sources)
+        self.research = Research(session, folder)
         self.discovered = []
         self.discovery_error = ""
         self.lock = asyncio.Lock()
@@ -61,17 +64,24 @@ class Studio:
         if self.target:
             try:
                 await self.gate.connect(**self.target)
-            except GateError as exc:
+            except (GateError, RuntimeError) as exc:
                 self.warning = str(exc)
+            except Exception as exc:
+                self.warning = (
+                    f"Saved connection could not start ({type(exc).__name__})."
+                )
         elif self.config["discovery"]:
             await self.scan()
 
     async def handle(self, op, args):
         match op:
             case "status":
+                snapshot = self.sources.snapshot()
+                snapshot["values"].update(self.research.fields())
                 return dict(
                     gate=self.gate.status(),
-                    **self.sources.snapshot(),
+                    **snapshot,
+                    researchVersion=self.research.version,
                     config=self.config,
                     discovered=self.discovered,
                     discoveryError=self.discovery_error,
@@ -79,6 +89,14 @@ class Studio:
                     events=bool(self.events.runner),
                     hasGit=bool(vault.read("github")),
                 )
+            case "research":
+                if "config" in args:
+                    self.research.save(args["config"])
+                if args.get("refresh"):
+                    self.research.schedule(manual=True)
+                return self.research.snapshot()
+            case "openSource":
+                open_source(args["url"])
             case "discover":
                 return await self.scan()
             case "connect":
@@ -127,7 +145,9 @@ async def respond(studio, request):
         reply["error"] = str(exc)
     except ValueError as exc:
         reply["error"] = (
-            str(exc) if request.get("op") == "settings" else "Invalid request."
+            str(exc)
+            if request.get("op") in ("settings", "research")
+            else "Invalid request."
         )
     except Exception as exc:
         reply["error"] = f"Engine error ({type(exc).__name__})"
@@ -140,6 +160,7 @@ async def main():
         studio = Studio(session, folder)
         pending = {
             asyncio.create_task(studio.gate.monitor()),
+            asyncio.create_task(studio.research.monitor()),
             asyncio.create_task(studio.start()),
         }
         try:
@@ -155,9 +176,21 @@ async def main():
             for task in pending:
                 task.cancel()
             studio.sources.stop()
+            studio.research.stop()
             await studio.events.stop()
             await asyncio.gather(*pending, return_exceptions=True)
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    if sys.argv[1:] == ["--check-vault"]:
+        key = "self-test/" + secrets.token_hex(16)
+        value = secrets.token_urlsafe(32)
+        try:
+            vault.write(key, value)
+            if vault.read(key) != value:
+                raise RuntimeError("Credential Manager round-trip failed")
+        finally:
+            vault.write(key, "")
+        print("Frozen engine credential round-trip passed")
+    else:
+        asyncio.run(main())

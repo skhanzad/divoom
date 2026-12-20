@@ -1,7 +1,10 @@
 $ErrorActionPreference='Stop'
 Set-Location "$PSScriptRoot\.."
-& .venv\Scripts\python.exe -m PyInstaller --noconfirm --clean --onedir --console --name pixel-engine --specpath build --distpath src-tauri\engine-build --collect-submodules winrt --collect-data tzdata backend\main.py
+# CredRead dynamically imports win32timezone for LastWritten on existing entries.
+& .venv\Scripts\python.exe -m PyInstaller --noconfirm --clean --onedir --console --name pixel-engine --specpath build --distpath src-tauri\engine-build --hidden-import win32timezone --collect-submodules winrt --collect-data tzdata backend\main.py
 if ($LASTEXITCODE) { throw 'Python bundling failed' }
+& .\src-tauri\engine-build\pixel-engine\pixel-engine.exe --check-vault
+if ($LASTEXITCODE) { throw 'Frozen engine credential check failed' }
 $engine = Join-Path (Get-Location) 'src-tauri\engine'
 if (Test-Path -LiteralPath $engine) {
   if ((Resolve-Path -LiteralPath $engine).Path -ne "$((Get-Location).Path)\src-tauri\engine") { throw 'Unexpected output path' }

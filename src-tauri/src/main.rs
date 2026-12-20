@@ -129,6 +129,11 @@ async fn calendar_file() -> Option<String> {
         .map(|f| f.path().to_string_lossy().into_owned())
 }
 
+#[tauri::command]
+fn research_launch() -> bool {
+    std::env::args().skip(1).any(|arg| arg == "--research-live")
+}
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
@@ -141,7 +146,12 @@ fn main() {
             app.manage(Engine::launch(app)?);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![rpc, save_as, calendar_file])
+        .invoke_handler(tauri::generate_handler![
+            rpc,
+            save_as,
+            calendar_file,
+            research_launch
+        ])
         .run(tauri::generate_context!())
         .expect("Pixel Studio could not start");
 }

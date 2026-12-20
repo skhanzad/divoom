@@ -16,6 +16,7 @@ export function useOutput(
   p: Project,
   time: number,
   say: (message: string) => void,
+  research = false,
 ) {
   const [status, update] = useState(initial),
     [engine, online] = useState(false);
@@ -67,13 +68,16 @@ export function useOutput(
   }
   const painting = useRef(false);
   const generation = useRef(0);
+  const mark = useCallback(() => {
+    generation.current++;
+  }, []);
   useLayoutEffect(() => {
-    if (!painting.current) {
+    if (!research && !painting.current) {
       render(canvas.current!, p, time, status.values);
       mirror();
       generation.current++;
     }
-  }, [p, time, status.values]);
+  }, [p, time, status.values, research]);
   const png = () => canvas.current!.toDataURL().split(",")[1];
   async function send(force = true) {
     return rpc<number[]>("frame", { png: png(), screens: mask, force });
@@ -84,7 +88,12 @@ export function useOutput(
     let previous = "";
     let delivered = -1;
     const id = setInterval(async () => {
-      if (busy.current || painting.current || delivered === generation.current)
+      if (
+        busy.current ||
+        painting.current ||
+        !generation.current ||
+        delivered === generation.current
+      )
         return;
       const sampling = generation.current;
       const data = png();
@@ -108,6 +117,7 @@ export function useOutput(
   }, [engine, status.gate.online, mask, live, hz, refresh]);
 
   return {
+    mark,
     status,
     engine,
     live,

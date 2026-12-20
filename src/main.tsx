@@ -1,8 +1,11 @@
 import { createRoot } from "react-dom/client";
+import { invoke } from "@tauri-apps/api/core";
+import { ResearchDesk } from "./ResearchDesk";
 import { useState, useRef, useEffect } from "react";
 import { get, set } from "idb-keyval";
 import {
   Activity,
+  Telescope,
   Cast,
   ChevronDown,
   Columns3,
@@ -61,7 +64,19 @@ const tools = [
   ["Text", Type, "T"],
 ] as const;
 const storageKey = "pixel-project-v1";
-function App({ start, warning }: { start: Project; warning: string }) {
+function App({
+  start,
+  warning,
+  launch,
+}: {
+  start: Project;
+  warning: string;
+  launch: boolean;
+}) {
+  const [research, setResearch] = useState(
+    launch || localStorage.getItem("workspace") === "research",
+  );
+  const autoStart = useRef(launch);
   const [p, setProject] = useState(start),
     project = useRef(p);
   const [saved, setSaved] = useState("Saved locally");
@@ -100,7 +115,18 @@ function App({ start, warning }: { start: Project; warning: string }) {
     painting,
     png,
     send,
-  } = useOutput(p, time, say);
+    mark,
+  } = useOutput(p, time, say, research);
+  useEffect(() => {
+    localStorage.setItem("workspace", research ? "research" : "studio");
+  }, [research]);
+  useEffect(() => {
+    if (autoStart.current && status.gate.online && research) {
+      autoStart.current = false;
+      setMask(screens);
+      broadcast(true);
+    }
+  }, [status.gate.online, research]);
   const [point, hover] = useState<number[]>([]);
   const files = useRef<HTMLInputElement>(null),
     loadFile = useRef<HTMLInputElement>(null);
@@ -435,6 +461,7 @@ function App({ start, warning }: { start: Project; warning: string }) {
       }
       if (
         modal ||
+        research ||
         e.target instanceof HTMLInputElement ||
         e.target instanceof HTMLSelectElement
       )
@@ -482,67 +509,97 @@ function App({ start, warning }: { start: Project; warning: string }) {
           <img src={new URL("../mark.svg", import.meta.url).href} />
           Pixel Studio
         </div>
-        <div className="project">
-          <input
-            aria-label="Project name"
-            value={p.name}
-            onChange={(e) => edit({ ...p, name: e.target.value }, "name")}
-            style={{
-              width: Math.min(170, Math.max(64, p.name.length * 7.9 + 14)),
-            }}
-          />
-          <button title="Project menu" onClick={() => open(!menu)}>
-            <ChevronDown />
-          </button>
-          {menu && (
-            <div className="menu">
-              <button onClick={() => replace(blank())}>
-                <FilePlus />
-                New project
-              </button>
-              <button
-                onClick={() => {
-                  loadFile.current?.click();
-                  open(false);
+        {!research && (
+          <>
+            <div className="project">
+              <input
+                aria-label="Project name"
+                value={p.name}
+                onChange={(e) => edit({ ...p, name: e.target.value }, "name")}
+                style={{
+                  width: Math.min(170, Math.max(64, p.name.length * 7.9 + 14)),
                 }}
-              >
-                <FolderOpen />
-                Open project
+              />
+              <button title="Project menu" onClick={() => open(!menu)}>
+                <ChevronDown />
               </button>
-              <button onClick={() => exportFile()}>
-                <Save />
-                Save a copy
-              </button>
-              <button onClick={() => exportFile(true)}>
-                <ImageDown />
-                Export PNG
-              </button>
-              <button onClick={() => replace(starter())}>
-                <PanelTop />
-                Open starter scene
-              </button>
+              {menu && (
+                <div className="menu">
+                  <button onClick={() => replace(blank())}>
+                    <FilePlus />
+                    New project
+                  </button>
+                  <button
+                    onClick={() => {
+                      loadFile.current?.click();
+                      open(false);
+                    }}
+                  >
+                    <FolderOpen />
+                    Open project
+                  </button>
+                  <button onClick={() => exportFile()}>
+                    <Save />
+                    Save a copy
+                  </button>
+                  <button onClick={() => exportFile(true)}>
+                    <ImageDown />
+                    Export PNG
+                  </button>
+                  <button onClick={() => replace(starter())}>
+                    <PanelTop />
+                    Open starter scene
+                  </button>
+                </div>
+              )}
             </div>
-          )}
-        </div>
-        <div className="sep" />
-        <button
-          title="Undo · Ctrl Z"
-          disabled={!history.current.past.length}
-          onClick={() => undo()}
-        >
-          <Undo2 />
-        </button>
-        <button
-          title="Redo · Ctrl Y"
-          disabled={!history.current.future.length}
-          onClick={() => undo(true)}
-        >
-          <Redo2 />
-        </button>
-        <button title="Save a copy · Ctrl S" onClick={() => exportFile()}>
-          <Save />
-        </button>
+            <div className="sep" />
+            <button
+              title="Undo · Ctrl Z"
+              disabled={!history.current.past.length}
+              onClick={() => undo()}
+            >
+              <Undo2 />
+            </button>
+            <button
+              title="Redo · Ctrl Y"
+              disabled={!history.current.future.length}
+              onClick={() => undo(true)}
+            >
+              <Redo2 />
+            </button>
+            <button title="Save a copy · Ctrl S" onClick={() => exportFile()}>
+              <Save />
+            </button>
+          </>
+        )}
+        {research && (
+          <div className="modeName">
+            <Telescope /> Research
+          </div>
+        )}
         <div className="spacer" />
+        <button
+          className="switchDesk"
+          onClick={() => {
+            autoStart.current = false;
+            run(false);
+            broadcast(false);
+            setResearch(!research);
+            open(false);
+            hover([]);
+          }}
+        >
+          {research ? (
+            <>
+              <PanelTop /> Studio
+            </>
+          ) : (
+            <>
+              <Telescope /> Research
+            </>
+          )}
+        </button>
         <button onClick={() => dialog("sources")}>
           <Activity />
           Data sources
@@ -564,176 +621,188 @@ function App({ start, warning }: { start: Project; warning: string }) {
           {live ? "Stop live" : "Go live"}
         </button>
       </header>
-      <Library
-        {...{ p, edit, select, sel, add }}
-        upload={() => files.current?.click()}
-      />
-      <section className="middle">
-        <div className="toolbar">
-          {tools.map(([id, Icon, shortcut]) => (
-            <button
-              key={id}
-              title={id + " · " + shortcut}
-              aria-label={id}
-              className={tool === id ? "active" : ""}
-              onClick={() => pick(id)}
-            >
-              <Icon />
-            </button>
-          ))}
-          <div className="sep" />
-          <input
-            aria-label="Brush color"
-            type="color"
-            value={color}
-            onChange={(e) => tint(e.target.value)}
+      {research ? (
+        <ResearchDesk {...{ status, canvas, mark, say, mask, live }} />
+      ) : (
+        <>
+          <Library
+            {...{ p, edit, select, sel, add }}
+            upload={() => files.current?.click()}
           />
-          {["Pencil", "Eraser"].includes(tool) && (
-            <select
-              aria-label="Brush size"
-              value={brush}
-              onChange={(e) => size(+e.target.value)}
-            >
-              {[1, 2, 3, 4, 6, 8, 12, 16].map((n) => (
-                <option key={n} value={n}>
-                  {n} px
-                </option>
+          <section className="middle">
+            <div className="toolbar">
+              {tools.map(([id, Icon, shortcut]) => (
+                <button
+                  key={id}
+                  title={id + " · " + shortcut}
+                  aria-label={id}
+                  className={tool === id ? "active" : ""}
+                  onClick={() => pick(id)}
+                >
+                  <Icon />
+                </button>
               ))}
-            </select>
-          )}
-          <div className="spacer" />
-          <button
-            title="Grid"
-            className={grid ? "active" : ""}
-            onClick={() => showGrid(!grid)}
-          >
-            <Grid2x2 />
-          </button>
-          <button
-            title="Screen guides"
-            className={split ? "active" : ""}
-            onClick={() => divide(!split)}
-          >
-            <Columns3 />
-          </button>
-          <div className="sep" />
-          <button
-            title="Zoom out"
-            disabled={zoom === 1}
-            onClick={() => magnify(Math.max(1, zoom / 2))}
-          >
-            <Minus />
-          </button>
-          <button title="Fit canvas" onClick={() => magnify(1)}>
-            <code>{zoom * 100}%</code>
-          </button>
-          <button
-            title="Zoom in"
-            disabled={zoom >= 8}
-            onClick={() => magnify(zoom * 2)}
-          >
-            <Plus />
-          </button>
-          <button title="Fit to workspace" onClick={() => magnify(1)}>
-            <Maximize />
-          </button>
-        </div>
-        <div className="stage scroll">
-          <div className="pan" style={{ width: zoom * 100 + "%" }}>
-            <div
-              className="artboard"
-              style={{ cursor: tool === "Select" ? "default" : "crosshair" }}
-              onPointerDown={down}
-              onPointerMove={(e) => hover(coords(e))}
-              onPointerLeave={() => hover([])}
-              onDragOver={(e) => e.preventDefault()}
-              onDrop={(e) => {
-                e.preventDefault();
-                const id = e.dataTransfer.getData("asset");
-                const [x, y] = coords(e);
-                if (id) add(id, x, y);
-                else if (e.dataTransfer.files.length)
-                  importImages([...e.dataTransfer.files], [x, y]);
-              }}
-            >
-              <canvas ref={canvas} width={640} height={128} />
-              {split &&
-                screens.map((i) => (
-                  <div className="guide" key={i} style={{ left: i * 20 + "%" }}>
-                    <span>0{i + 1}</span>
-                  </div>
-                ))}
-              {grid && (
-                <div
-                  className="grid"
-                  style={{
-                    backgroundSize:
-                      zoom >= 4 ? "0.15625% 0.78125%" : "1.25% 6.25%",
-                  }}
-                />
+              <div className="sep" />
+              <input
+                aria-label="Brush color"
+                type="color"
+                value={color}
+                onChange={(e) => tint(e.target.value)}
+              />
+              {["Pencil", "Eraser"].includes(tool) && (
+                <select
+                  aria-label="Brush size"
+                  value={brush}
+                  onChange={(e) => size(+e.target.value)}
+                >
+                  {[1, 2, 3, 4, 6, 8, 12, 16].map((n) => (
+                    <option key={n} value={n}>
+                      {n} px
+                    </option>
+                  ))}
+                </select>
               )}
-              {tool === "Select" &&
-                visible?.visible &&
-                !visible.locked &&
-                !playing && (
-                  <div
-                    className="bounds"
-                    style={{
-                      left: visible.x / 6.4 + "%",
-                      top: visible.y / 1.28 + "%",
-                      width: visible.w / 6.4 + "%",
-                      height: visible.h / 1.28 + "%",
-                    }}
-                  >
-                    <i />
-                    <i />
-                    <i />
-                    <i />
-                  </div>
-                )}
+              <div className="spacer" />
+              <button
+                title="Grid"
+                className={grid ? "active" : ""}
+                onClick={() => showGrid(!grid)}
+              >
+                <Grid2x2 />
+              </button>
+              <button
+                title="Screen guides"
+                className={split ? "active" : ""}
+                onClick={() => divide(!split)}
+              >
+                <Columns3 />
+              </button>
+              <div className="sep" />
+              <button
+                title="Zoom out"
+                disabled={zoom === 1}
+                onClick={() => magnify(Math.max(1, zoom / 2))}
+              >
+                <Minus />
+              </button>
+              <button title="Fit canvas" onClick={() => magnify(1)}>
+                <code>{zoom * 100}%</code>
+              </button>
+              <button
+                title="Zoom in"
+                disabled={zoom >= 8}
+                onClick={() => magnify(zoom * 2)}
+              >
+                <Plus />
+              </button>
+              <button title="Fit to workspace" onClick={() => magnify(1)}>
+                <Maximize />
+              </button>
             </div>
-          </div>
-        </div>
-        <div className="preview">
-          <div className="row">
-            <b>
-              <Monitor />
-              Device preview
-            </b>
-            <button onClick={() => dialog("device")}>
-              <span className={connected ? "greenDot" : "amberDot"} />
-              {live && connected
-                ? "Live output"
-                : connected
-                  ? "Connected"
-                  : "Simulation"}
-              <ChevronDown />
-            </button>
-          </div>
-          <div className="hardware">
-            <canvas ref={preview} width={696} height={128} />
-          </div>
-        </div>
-        <Timeline
-          {...{ p, edit, sel, select, time, seek, playing, play, loop }}
-          setLoop={() => repeat(!loop)}
-          add={() => add("paint")}
-        />
-      </section>
-      <Inspector
-        {...{ item, time, remove, duplicate, seek }}
-        patch={(v) =>
-          patch(
-            v,
-            v.frames || v.keys || v.rules
-              ? undefined
-              : sel + Object.keys(v).join(),
-          )
-        }
-        data={status.values}
-        bg={p.background}
-        background={(background) => edit({ ...p, background }, "bg")}
-      />
+            <div className="stage scroll">
+              <div className="pan" style={{ width: zoom * 100 + "%" }}>
+                <div
+                  className="artboard"
+                  style={{
+                    cursor: tool === "Select" ? "default" : "crosshair",
+                  }}
+                  onPointerDown={down}
+                  onPointerMove={(e) => hover(coords(e))}
+                  onPointerLeave={() => hover([])}
+                  onDragOver={(e) => e.preventDefault()}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    const id = e.dataTransfer.getData("asset");
+                    const [x, y] = coords(e);
+                    if (id) add(id, x, y);
+                    else if (e.dataTransfer.files.length)
+                      importImages([...e.dataTransfer.files], [x, y]);
+                  }}
+                >
+                  <canvas ref={canvas} width={640} height={128} />
+                  {split &&
+                    screens.map((i) => (
+                      <div
+                        className="guide"
+                        key={i}
+                        style={{ left: i * 20 + "%" }}
+                      >
+                        <span>0{i + 1}</span>
+                      </div>
+                    ))}
+                  {grid && (
+                    <div
+                      className="grid"
+                      style={{
+                        backgroundSize:
+                          zoom >= 4 ? "0.15625% 0.78125%" : "1.25% 6.25%",
+                      }}
+                    />
+                  )}
+                  {tool === "Select" &&
+                    visible?.visible &&
+                    !visible.locked &&
+                    !playing && (
+                      <div
+                        className="bounds"
+                        style={{
+                          left: visible.x / 6.4 + "%",
+                          top: visible.y / 1.28 + "%",
+                          width: visible.w / 6.4 + "%",
+                          height: visible.h / 1.28 + "%",
+                        }}
+                      >
+                        <i />
+                        <i />
+                        <i />
+                        <i />
+                      </div>
+                    )}
+                </div>
+              </div>
+            </div>
+            <div className="preview">
+              <div className="row">
+                <b>
+                  <Monitor />
+                  Device preview
+                </b>
+                <button onClick={() => dialog("device")}>
+                  <span className={connected ? "greenDot" : "amberDot"} />
+                  {live && connected
+                    ? "Live output"
+                    : connected
+                      ? "Connected"
+                      : "Simulation"}
+                  <ChevronDown />
+                </button>
+              </div>
+              <div className="hardware">
+                <canvas ref={preview} width={696} height={128} />
+              </div>
+            </div>
+            <Timeline
+              {...{ p, edit, sel, select, time, seek, playing, play, loop }}
+              setLoop={() => repeat(!loop)}
+              add={() => add("paint")}
+            />
+          </section>
+          <Inspector
+            {...{ item, time, remove, duplicate, seek }}
+            patch={(v) =>
+              patch(
+                v,
+                v.frames || v.keys || v.rules
+                  ? undefined
+                  : sel + Object.keys(v).join(),
+              )
+            }
+            data={status.values}
+            bg={p.background}
+            background={(background) => edit({ ...p, background }, "bg")}
+          />
+        </>
+      )}
       <footer>
         <span>
           <span className={engine ? "greenDot" : "amberDot"} />
@@ -749,7 +818,7 @@ function App({ start, warning }: { start: Project; warning: string }) {
         <span>5 displays</span>
         <span>{point.length ? "X " + point[0] + "  Y " + point[1] : ""}</span>
         <div className="spacer" />
-        <span>{saved}</span>
+        <span>{research ? "Research desk" : saved}</span>
         <span>
           <Wifi />
           {connected
@@ -813,8 +882,10 @@ async function init() {
   } catch {
     warning = "Could not load the last local project. Opening starter scene.";
   }
+  const launch =
+    desktop && (await invoke<boolean>("research_launch").catch(() => false));
   createRoot(document.getElementById("root")!).render(
-    <App {...{ start, warning }} />,
+    <App {...{ start, warning, launch }} />,
   );
 }
 init();

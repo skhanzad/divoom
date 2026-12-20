@@ -12,6 +12,7 @@ export type Config = {
   discovery: boolean;
 };
 export type Status = {
+  researchVersion?: number;
   gate: Target & {
     online: boolean;
     error: string;
