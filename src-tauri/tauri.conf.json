@@ -1,0 +1,35 @@
+{
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "productName": "Pixel Studio",
+  "version": "1.0.0",
+  "identifier": "studio.pixel.timesgate",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "beforeBuildCommand": "npm run build",
+    "devUrl": "http://127.0.0.1:5173",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "Pixel Studio",
+        "width": 1480,
+        "height": 930,
+        "minWidth": 1040,
+        "minHeight": 700,
+        "dragDropEnabled": false,
+        "backgroundColor": "#101116"
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; object-src 'none'; base-uri 'none'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "icon": ["icons/icon.ico"],
+    "resources": ["engine/"],
+    "windows": { "nsis": { "installMode": "currentUser" } }
+  }
+}
